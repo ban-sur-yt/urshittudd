@@ -1,0 +1,2022 @@
+--//======================================================--
+--              BANNED HUBZZ | Self Admin Panel          --
+--  Open/Close: Press P (Mobile: tap the image button)   --
+--======================================================--
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Detect mobile devices once (touch only, no keyboard/mouse)
+local isMobile = UserInputService.TouchEnabled
+	and not UserInputService.KeyboardEnabled
+	and not UserInputService.MouseEnabled
+
+local SOUND_ID = "rbxassetid://74316354846007"
+
+-- Plays the UI sound (creates a fresh Sound each time so overlaps work)
+local soundEnabled = true
+
+-- Forward declaration (assigned near the end of the script)
+local showNotification
+
+local function playSound()
+	if not soundEnabled then return end
+	local s = Instance.new("Sound")
+	s.SoundId = SOUND_ID
+	s.Volume = 0.6
+	s.Parent = game:GetService("SoundService")
+	s:Play()
+	s.Ended:Connect(function()
+		s:Destroy()
+	end)
+end
+
+local ACCENT = Color3.fromRGB(140, 140, 150)
+local ACCENT_DARK = Color3.fromRGB(90, 90, 100)
+local CARD_COLOR = Color3.fromRGB(36, 36, 43)
+
+local state = {
+	bhop = false,
+	bhop2 = false,
+	infJump = false,
+	esp = false,
+	espType = "Highlight",
+	autofarm = false,
+	noclip = false,
+	fly = false,
+	coinfarm = false,
+	antiAFK = false,
+	aimbot = false,
+	aimKey = Enum.UserInputType.MouseButton2,
+	aimHeld = false,
+	sit = false,
+	spin = false,
+	defaultSpeed = 16,
+	defaultJump = 50,
+}
+
+--// Helpers
+local function corner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = parent
+	return c
+end
+
+local function stroke(parent, color, thickness, transparency)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = thickness
+	s.Transparency = transparency or 0
+	s.Parent = parent
+	return s
+end
+
+--// Root GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "BanskuxxHub"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- CanvasGroup allows smooth fade in/out of the whole panel
+local root = Instance.new("CanvasGroup")
+root.Name = "Root"
+root.Size = UDim2.fromScale(1, 1)
+root.BackgroundTransparency = 1
+root.Visible = false
+root.GroupTransparency = 1
+root.Parent = gui
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(620, 420)
+main.Position = UDim2.new(0.5, 0, 0.5, 0)
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.BackgroundColor3 = Color3.fromRGB(18, 18, 23)
+main.BackgroundTransparency = 0
+main.BorderSizePixel = 0
+main.Parent = root
+corner(main, 18)
+stroke(main, ACCENT, 2, 0.2)
+
+--// Mobile-friendly auto-fit scaling
+local uiScale = Instance.new("UIScale")
+uiScale.Name = "Scale"
+uiScale.Parent = main
+
+local targetScale = 1
+local function fitPanel()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local vp = cam.ViewportSize
+	-- On mobile, reserve the top ~90px for the toggle button and allow
+	-- shrinking further so the panel never covers the screen edges
+	local reserved = isMobile and 90 or 0
+	local minScale = isMobile and 0.38 or 0.5
+	targetScale = math.clamp(math.min(vp.X / 660, (vp.Y - reserved) / 460), minScale, 1)
+	uiScale.Scale = targetScale
+	-- Shift the panel down slightly on mobile so the top toggle button area stays clear
+	main.Position = UDim2.new(0.5, 0, 0.5, isMobile and 12 or 0)
+end
+fitPanel()
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	fitPanel()
+	local cam = workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fitPanel)
+	end
+end)
+local currentCam = workspace.CurrentCamera
+if currentCam then
+	currentCam:GetPropertyChangedSignal("ViewportSize"):Connect(fitPanel)
+end
+
+local bg = Instance.new("ImageLabel")
+bg.Name = "Background"
+bg.Size = UDim2.fromScale(1, 1)
+bg.BackgroundTransparency = 1
+bg.Image = "rbxassetid://92747758607784"
+bg.ImageTransparency = 0.7
+bg.ScaleType = Enum.ScaleType.Crop
+bg.ZIndex = 0
+bg.Parent = main
+corner(bg, 18)
+
+--// Header bar
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 52)
+header.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+header.BackgroundTransparency = 0.1
+header.BorderSizePixel = 0
+header.ZIndex = 1
+header.Parent = main
+corner(header, 16)
+
+local headerGrad = Instance.new("UIGradient")
+headerGrad.Color = ColorSequence.new(Color3.fromRGB(38, 38, 48), Color3.fromRGB(16, 16, 20))
+headerGrad.Rotation = 90
+headerGrad.Parent = header
+
+local headerLine = Instance.new("Frame")
+headerLine.Name = "AccentLine"
+headerLine.Size = UDim2.new(1, -36, 0, 2)
+headerLine.Position = UDim2.new(0, 18, 1, -2)
+headerLine.BackgroundColor3 = ACCENT
+headerLine.BackgroundTransparency = 0.5
+headerLine.BorderSizePixel = 0
+headerLine.Parent = header
+corner(headerLine, 2)
+
+local headerTitle = Instance.new("TextLabel")
+headerTitle.Size = UDim2.new(1, -280, 0, 24)
+headerTitle.Position = UDim2.new(0, 18, 0.5, 0)
+headerTitle.AnchorPoint = Vector2.new(0, 0.5)
+headerTitle.BackgroundTransparency = 1
+headerTitle.Text = "BANNED HUBZZ"
+headerTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+headerTitle.Font = Enum.Font.FredokaOne
+headerTitle.TextSize = 20
+headerTitle.TextXAlignment = Enum.TextXAlignment.Left
+headerTitle.Parent = header
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseButton"
+closeBtn.Size = UDim2.fromOffset(32, 32)
+closeBtn.Position = UDim2.new(1, -12, 0.5, -16)
+closeBtn.AnchorPoint = Vector2.new(1, 0)
+closeBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 68)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.Font = Enum.Font.FredokaOne
+closeBtn.TextSize = 15
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = header
+corner(closeBtn, 10)
+closeBtn.MouseEnter:Connect(function()
+	TweenService:Create(closeBtn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(200, 60, 60) }):Play()
+end)
+closeBtn.MouseLeave:Connect(function()
+	TweenService:Create(closeBtn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(60, 60, 68) }):Play()
+end)
+
+--// Player info (top right of header)
+local avatar = Instance.new("ImageLabel")
+avatar.Name = "Avatar"
+avatar.Size = UDim2.fromOffset(36, 36)
+avatar.Position = UDim2.new(1, -54, 0.5, 0)
+avatar.AnchorPoint = Vector2.new(1, 0.5)
+avatar.BackgroundColor3 = Color3.fromRGB(60, 60, 68)
+avatar.BackgroundTransparency = 1
+avatar.Image = ""
+avatar.Parent = header
+corner(avatar, 999)
+stroke(avatar, ACCENT, 1, 0.6)
+
+-- Load the player's avatar headshot
+task.spawn(function()
+	local ok, content = pcall(function()
+		return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+	end)
+	if ok and content then
+		avatar.Image = content
+	else
+		avatar.Image = "rbxasset://textures/ui/GuiImagePlaceholder.png"
+	end
+end)
+
+local userLabel = Instance.new("TextLabel")
+userLabel.Name = "UserInfo"
+userLabel.Size = UDim2.fromOffset(220, 20)
+userLabel.Position = UDim2.new(1, -100, 0, 7)
+userLabel.AnchorPoint = Vector2.new(1, 0)
+userLabel.BackgroundTransparency = 1
+userLabel.Text = LocalPlayer.Name
+userLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+userLabel.Font = Enum.Font.GothamBold
+userLabel.TextSize = 14
+userLabel.TextXAlignment = Enum.TextXAlignment.Right
+userLabel.TextTruncate = Enum.TextTruncate.AtEnd
+userLabel.Parent = header
+
+-- Name of the game being played
+local gameName = game.Name
+task.spawn(function()
+	local ok, info = pcall(function()
+		return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+	end)
+	if ok and info and info.Name and info.Name ~= "" then
+		gameName = info.Name
+	end
+end)
+
+local function shortName(name)
+	if #name > 22 then
+		return string.sub(name, 1, 21) .. "…"
+	end
+	return name
+end
+
+local fpsLabel = Instance.new("TextLabel")
+fpsLabel.Name = "FpsInfo"
+fpsLabel.Size = UDim2.fromOffset(260, 14)
+fpsLabel.Position = UDim2.new(1, -100, 0, 29)
+fpsLabel.AnchorPoint = Vector2.new(1, 0)
+fpsLabel.BackgroundTransparency = 1
+fpsLabel.Text = shortName(gameName) .. " · -- FPS"
+fpsLabel.TextColor3 = ACCENT
+fpsLabel.Font = Enum.Font.Gotham
+fpsLabel.TextSize = 11
+fpsLabel.TextXAlignment = Enum.TextXAlignment.Right
+fpsLabel.TextTruncate = Enum.TextTruncate.AtEnd
+fpsLabel.Parent = header
+
+-- Live FPS counter
+task.spawn(function()
+	local frames, last = 0, os.clock()
+	while true do
+		RunService.RenderStepped:Wait()
+		frames += 1
+		local now = os.clock()
+		if now - last >= 0.5 then
+			local fps = math.floor(frames / (now - last) + 0.5)
+			fpsLabel.Text = shortName(gameName) .. " · " .. fps .. " FPS"
+			frames = 0
+			last = now
+		end
+	end
+end)
+
+--// Sidebar
+local sidebar = Instance.new("Frame")
+sidebar.Name = "Sidebar"
+sidebar.Size = UDim2.new(0, 150, 1, -52)
+sidebar.Position = UDim2.new(0, 0, 0, 52)
+sidebar.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+sidebar.BackgroundTransparency = 0.1
+sidebar.BorderSizePixel = 0
+sidebar.ZIndex = 1
+sidebar.Parent = main
+corner(sidebar, 16)
+
+local tabHolder = Instance.new("Frame")
+tabHolder.Name = "Tabs"
+tabHolder.Size = UDim2.new(1, -20, 1, -24)
+tabHolder.Position = UDim2.new(0, 10, 0, 12)
+tabHolder.BackgroundTransparency = 1
+tabHolder.Parent = sidebar
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabHolder
+
+local footer = Instance.new("TextLabel")
+footer.Name = "Footer"
+footer.Size = UDim2.new(1, -20, 0, 18)
+footer.Position = UDim2.new(0, 10, 1, -26)
+footer.BackgroundTransparency = 1
+footer.Text = "Banned Hubzz  •  v2.0"
+footer.TextColor3 = Color3.fromRGB(110, 110, 124)
+footer.Font = Enum.Font.GothamMedium
+footer.TextSize = 11
+footer.TextXAlignment = Enum.TextXAlignment.Left
+footer.Parent = sidebar
+
+--// Content area
+local content = Instance.new("Frame")
+content.Name = "Content"
+content.Size = UDim2.new(1, -172, 1, -76)
+content.Position = UDim2.new(0, 158, 0, 64)
+content.BackgroundTransparency = 1
+content.Parent = main
+
+--// Tab system
+local tabs = {}
+
+local currentTab = nil
+
+local function selectTab(name)
+	local changed = currentTab ~= name
+	currentTab = name
+	for n, data in pairs(tabs) do
+		local selected = (n == name)
+		data.frame.Visible = selected
+		data.indicator.Visible = selected
+		TweenService:Create(data.button, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundColor3 = selected and ACCENT or Color3.fromRGB(34, 34, 40),
+			TextColor3 = selected and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(170, 170, 182),
+		}):Play()
+		if selected and changed then
+			data.frame.Position = UDim2.fromOffset(0, 10)
+			TweenService:Create(data.frame, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+		end
+	end
+end
+
+
+local function makeTab(name, order)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.new(1, 0, 0, 36)
+	btn.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+	btn.TextColor3 = Color3.fromRGB(200, 200, 210)
+	btn.Font = Enum.Font.FredokaOne
+	btn.TextSize = 15
+	btn.Text = name
+	btn.LayoutOrder = order
+	btn.AutoButtonColor = false
+	btn.Parent = tabHolder
+	corner(btn, 10)
+	local btnPad = Instance.new("UIPadding")
+	btnPad.PaddingLeft = UDim.new(0, 20)
+	btnPad.Parent = btn
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.MouseButton1Click:Connect(function()
+		playSound()
+		-- Click pop animation
+		TweenService:Create(btn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(1, -6, 0, 32) }):Play()
+		task.delay(0.08, function()
+			TweenService:Create(btn, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.new(1, 0, 0, 36) }):Play()
+		end)
+		selectTab(name)
+	end)
+
+	local frame = Instance.new("Frame")
+	frame.Name = name .. "Content"
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.BackgroundTransparency = 1
+	frame.Visible = false
+	frame.Parent = content
+
+	local indicator = Instance.new("Frame")
+	indicator.Name = "Indicator"
+	indicator.Size = UDim2.new(0, 3, 0.5, 0)
+	indicator.Position = UDim2.new(0, -14, 0.25, 0)
+	indicator.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	indicator.BorderSizePixel = 0
+	indicator.Visible = false
+	indicator.Parent = btn
+	corner(indicator, 2)
+
+	btn.MouseEnter:Connect(function()
+		if currentTab ~= name then
+			TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(48, 48, 56) }):Play()
+		end
+	end)
+	btn.MouseLeave:Connect(function()
+		if currentTab ~= name then
+			TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(34, 34, 40) }):Play()
+		end
+	end)
+
+	tabs[name] = { button = btn, frame = frame, indicator = indicator }
+	return frame
+end
+
+--// Component factories
+local function makeCard(parent, order, height)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, 0, 0, height)
+	card.BackgroundColor3 = CARD_COLOR
+	card.BackgroundTransparency = 0.05
+	card.BorderSizePixel = 0
+	card.LayoutOrder = order
+	card.Parent = parent
+	corner(card, 12)
+	local cardStroke = stroke(card, Color3.fromRGB(62, 62, 72), 1, 0.4)
+	card.MouseEnter:Connect(function()
+		TweenService:Create(card, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(42, 42, 50) }):Play()
+		TweenService:Create(cardStroke, TweenInfo.new(0.15), { Transparency = 0.1 }):Play()
+	end)
+	card.MouseLeave:Connect(function()
+		TweenService:Create(card, TweenInfo.new(0.15), { BackgroundColor3 = CARD_COLOR }):Play()
+		TweenService:Create(cardStroke, TweenInfo.new(0.15), { Transparency = 0.4 }):Play()
+	end)
+	return card
+end
+
+local function makeToggle(parent, text, order, callback, defaultOn)
+	local card = makeCard(parent, order, 46)
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -80, 1, 0)
+	label.Position = UDim2.new(0, 14, 0, 0)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = Color3.fromRGB(235, 235, 240)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = 16
+	label.Parent = card
+
+	local pill = Instance.new("TextButton")
+	pill.Size = UDim2.fromOffset(46, 22)
+	pill.Position = UDim2.new(1, -14, 0.5, -11)
+	pill.AnchorPoint = Vector2.new(1, 0)
+	pill.BackgroundColor3 = Color3.fromRGB(60, 60, 68)
+	pill.Text = ""
+	pill.AutoButtonColor = false
+	pill.Parent = card
+	corner(pill, 999)
+
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.fromOffset(18, 18)
+	knob.Position = UDim2.new(0, 2, 0.5, -9)
+	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	knob.BorderSizePixel = 0
+	knob.Parent = pill
+	corner(knob, 999)
+
+	local on = defaultOn or false
+	if on then
+		pill.BackgroundColor3 = ACCENT
+		knob.Position = UDim2.new(1, -20, 0.5, -9)
+	end
+	pill.MouseButton1Click:Connect(function()
+		on = not on
+		playSound()
+		local requested = on
+		TweenService:Create(pill, TweenInfo.new(0.2), {
+			BackgroundColor3 = on and ACCENT or Color3.fromRGB(60, 60, 68),
+		}):Play()
+		TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = on and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9),
+		}):Play()
+		callback(on)
+		if on == requested and showNotification then
+			local shortName = text:match("^([^%(]-)%s*%(") or text
+			showNotification(shortName .. (on and " enabled" or " disabled"), on and "✅" or "⛔")
+		end
+	end)
+
+	-- Programmatically set the toggle state without firing the callback
+	local function setOn(v)
+		if on == v then return end
+		on = v
+		TweenService:Create(pill, TweenInfo.new(0.2), {
+			BackgroundColor3 = on and ACCENT or Color3.fromRGB(60, 60, 68),
+		}):Play()
+		TweenService:Create(knob, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = on and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9),
+		}):Play()
+	end
+
+	return pill, setOn
+end
+
+local function makeInput(parent, text, order, default, callback)
+	local card = makeCard(parent, order, 46)
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -180, 1, 0)
+	label.Position = UDim2.new(0, 14, 0, 0)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = Color3.fromRGB(235, 235, 240)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = 16
+	label.Parent = card
+
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.fromOffset(90, 28)
+	box.Position = UDim2.new(1, -14, 0.5, -14)
+	box.AnchorPoint = Vector2.new(1, 0)
+	box.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+	box.TextColor3 = Color3.fromRGB(255, 255, 255)
+	box.PlaceholderText = tostring(default)
+	box.Text = ""
+	box.Font = Enum.Font.FredokaOne
+	box.TextSize = 15
+	box.ClearTextOnFocus = false
+	box.Parent = card
+	corner(box, 8)
+	local boxStroke = stroke(box, ACCENT, 1, 0.7)
+	box.Focused:Connect(function()
+		TweenService:Create(boxStroke, TweenInfo.new(0.15), { Transparency = 0 }):Play()
+	end)
+	box.FocusLost:Connect(function()
+		TweenService:Create(boxStroke, TweenInfo.new(0.15), { Transparency = 0.7 }):Play()
+	end)
+
+	local apply = Instance.new("TextButton")
+	apply.Size = UDim2.fromOffset(60, 28)
+	apply.Position = UDim2.new(1, -112, 0.5, -14)
+	apply.AnchorPoint = Vector2.new(1, 0)
+	apply.BackgroundColor3 = ACCENT
+	apply.Text = "Apply"
+	apply.TextColor3 = Color3.fromRGB(255, 255, 255)
+	apply.Font = Enum.Font.FredokaOne
+	apply.TextSize = 14
+	apply.Parent = card
+	corner(apply, 8)
+
+	local function doApply()
+		local value = tonumber(box.Text)
+		if value then
+			playSound()
+			-- Click flash animation
+			TweenService:Create(apply, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(54, 26) }):Play()
+			task.delay(0.08, function()
+				TweenService:Create(apply, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(60, 28) }):Play()
+			end)
+			callback(value)
+		end
+	end
+
+	apply.MouseButton1Click:Connect(doApply)
+	box.FocusLost:Connect(function(enterPressed)
+		if enterPressed then doApply() end
+	end)
+end
+
+--// WELCOME TAB
+local welcomeFrame = makeTab("Welcome", 1)
+
+local hello = Instance.new("TextLabel")
+hello.Size = UDim2.new(1, -190, 0, 32)
+hello.Position = UDim2.new(0, 190, 0, 8)
+hello.BackgroundTransparency = 1
+hello.Text = "Hello, " .. LocalPlayer.DisplayName .. "!"
+hello.TextColor3 = Color3.fromRGB(255, 255, 255)
+hello.Font = Enum.Font.FredokaOne
+hello.TextSize = 24
+hello.TextXAlignment = Enum.TextXAlignment.Left
+hello.TextTruncate = Enum.TextTruncate.AtEnd
+hello.Parent = welcomeFrame
+
+-- 3D avatar viewport (drag to rotate)
+local viewport = Instance.new("ViewportFrame")
+viewport.Name = "AvatarView"
+viewport.Size = UDim2.fromOffset(170, 260)
+viewport.Position = UDim2.new(0, 0, 0, 8)
+viewport.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+viewport.BackgroundTransparency = 0.4
+viewport.BorderSizePixel = 0
+viewport.Parent = welcomeFrame
+corner(viewport, 12)
+stroke(viewport, ACCENT, 1, 0.5)
+
+local vcam = Instance.new("Camera")
+vcam.Parent = viewport
+viewport.CurrentCamera = vcam
+vcam.CFrame = CFrame.new(Vector3.new(0, 2.8, 6), Vector3.new(0, 2.7, 0))
+
+-- Premium viewport lighting
+viewport.Ambient = Color3.fromRGB(140, 140, 155)
+viewport.LightColor = Color3.fromRGB(255, 250, 240)
+viewport.LightDirection = Vector3.new(-1, -1, -1)
+
+-- Accent rim light behind the character (matches theme color)
+local rimLight = Instance.new("PointLight")
+rimLight.Brightness = 2.5
+rimLight.Range = 10
+rimLight.Color = ACCENT
+rimLight.Parent = vcam
+rimLight.Enabled = true
+
+-- Separate accent glow part positioned behind the avatar
+local glowPart = Instance.new("Part")
+glowPart.Name = "AccentGlow"
+glowPart.Size = Vector3.new(0.4, 0.4, 0.4)
+glowPart.Position = Vector3.new(0, 2.6, -1.6)
+glowPart.Transparency = 1
+glowPart.Anchored = true
+glowPart.CanCollide = false
+glowPart.Parent = viewport
+local glowLight = Instance.new("PointLight")
+glowLight.Brightness = 3
+glowLight.Range = 8
+glowLight.Color = ACCENT
+glowLight.Parent = glowPart
+
+-- Reflective floor so the avatar has a premium showroom look
+local floor = Instance.new("Part")
+floor.Name = "DisplayFloor"
+floor.Size = Vector3.new(14, 0.3, 14)
+floor.Position = Vector3.new(0, -0.15, 0)
+floor.Anchored = true
+floor.CanCollide = false
+floor.Material = Enum.Material.SmoothPlastic
+floor.Transparency = 1
+floor.Color = Color3.fromRGB(34, 34, 40)
+floor.Parent = viewport
+
+local avatarModel = nil
+
+local function buildAvatar()
+	local char = LocalPlayer.Character
+	if not char then return end
+	-- Clear any old avatar (keep the camera, glow, and floor)
+	for _, c in viewport:GetChildren() do
+		if c ~= vcam and c ~= glowPart and c ~= floor then c:Destroy() end
+	end
+	local oldArchivable = char.Archivable
+	char.Archivable = true
+	local clone = char:Clone()
+	char.Archivable = oldArchivable
+	-- Remove scripts so nothing runs inside the viewport
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BaseScript") then d:Destroy() end
+	end
+	clone:PivotTo(CFrame.new(0, 3, 0))
+	clone.Parent = viewport
+	avatarModel = clone
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+	task.delay(0.5, buildAvatar)
+end)
+buildAvatar()
+
+-- Drag to rotate the avatar (mouse + touch)
+local dragging = false
+local lastX = 0
+viewport.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		lastX = input.Position.X
+	end
+end)
+viewport.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if not dragging then return end
+	if input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch then
+		local delta = input.Position.X - lastX
+		lastX = input.Position.X
+		if avatarModel then
+			avatarModel:PivotTo(avatarModel:GetPivot() * CFrame.Angles(0, math.rad(delta * 0.5), 0))
+		end
+	end
+end)
+
+-- Slow idle spin when not being dragged
+RunService.RenderStepped:Connect(function()
+	if avatarModel and not dragging then
+		avatarModel:PivotTo(avatarModel:GetPivot() * CFrame.Angles(0, math.rad(30 * 0.016), 0))
+	end
+end)
+
+local welcomeMsg = Instance.new("TextLabel")
+welcomeMsg.Size = UDim2.new(1, -190, 0, 60)
+welcomeMsg.Position = UDim2.new(0, 190, 0, 46)
+welcomeMsg.BackgroundTransparency = 1
+welcomeMsg.Text = (isMobile and "Welcome to Banned Hubzz.\nTap the button at the top to open/close this panel." or "Welcome to Banned Hubzz.\nPress P to open/close this panel.")
+welcomeMsg.TextColor3 = Color3.fromRGB(170, 170, 185)
+welcomeMsg.Font = Enum.Font.FredokaOne
+welcomeMsg.TextSize = 14
+welcomeMsg.TextWrapped = true
+welcomeMsg.TextXAlignment = Enum.TextXAlignment.Left
+welcomeMsg.TextYAlignment = Enum.TextYAlignment.Top
+welcomeMsg.Parent = welcomeFrame
+
+-- Quick info cards next to the avatar
+local function statRow(y, title, value)
+	local card = makeCard(welcomeFrame, 0, 40)
+	card.Position = UDim2.new(0, 190, 0, y)
+	card.Size = UDim2.new(1, -190, 0, 40)
+
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(0.5, -14, 1, 0)
+	t.Position = UDim2.new(0, 14, 0, 0)
+	t.BackgroundTransparency = 1
+	t.Text = title
+	t.TextColor3 = Color3.fromRGB(150, 150, 165)
+	t.Font = Enum.Font.GothamMedium
+	t.TextSize = 13
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Parent = card
+
+	local v = Instance.new("TextLabel")
+	v.Size = UDim2.new(0.5, -14, 1, 0)
+	v.Position = UDim2.new(0.5, 0, 0, 0)
+	v.BackgroundTransparency = 1
+	v.Text = value
+	v.TextColor3 = Color3.fromRGB(240, 240, 245)
+	v.Font = Enum.Font.GothamBold
+	v.TextSize = 14
+	v.TextXAlignment = Enum.TextXAlignment.Right
+	v.Parent = card
+	return v
+end
+
+statRow(124, "Platform", isMobile and "Mobile" or "PC")
+local playersVal = statRow(170, "Players", "")
+statRow(216, "Account age", LocalPlayer.AccountAge .. " days")
+
+local function refreshPlayers()
+	playersVal.Text = #Players:GetPlayers() .. " / " .. Players.MaxPlayers
+end
+refreshPlayers()
+Players.PlayerAdded:Connect(refreshPlayers)
+Players.PlayerRemoving:Connect(function()
+	task.defer(refreshPlayers)
+end)
+
+--// PLAYER TAB
+local playerFrame = makeTab("Player", 2)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.fromScale(1, 1)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 4
+scroll.CanvasSize = UDim2.new()
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.Parent = playerFrame
+
+local scrollLayout = Instance.new("UIListLayout")
+scrollLayout.Padding = UDim.new(0, 8)
+scrollLayout.SortOrder = Enum.SortOrder.LayoutOrder
+scrollLayout.Parent = scroll
+
+local scrollPad = Instance.new("UIPadding")
+scrollPad.PaddingRight = UDim.new(0, 8)
+scrollPad.Parent = scroll
+
+local function getHumanoid()
+	local char = LocalPlayer.Character
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+makeInput(scroll, "Walk Speed", 1, state.defaultSpeed, function(value)
+	local hum = getHumanoid()
+	if hum then hum.WalkSpeed = math.clamp(value, 0, 500) end
+end)
+
+makeInput(scroll, "Jump Power", 2, state.defaultJump, function(value)
+	local hum = getHumanoid()
+	if hum then
+		hum.UseJumpPower = true
+		hum.JumpPower = math.clamp(value, 0, 500)
+	end
+end)
+
+makeToggle(scroll, "B Hop (auto bunny hop)", 3, function(on)
+	state.bhop = on
+end)
+
+makeToggle(scroll, "B Hop 2 (speed boost while jumping)", 4, function(on)
+	state.bhop2 = on
+	if not on then
+		local hum = getHumanoid()
+		if hum then hum.WalkSpeed = state.defaultSpeed end
+	end
+end)
+
+makeToggle(scroll, "Infinite Jump", 5, function(on)
+	state.infJump = on
+end)
+
+-- Screen shake + warning shown when noclip is blocked by an active autofarm
+local function shakeScreen()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local base = cam.CFrame
+	local t0 = os.clock()
+	local dur = 0.4
+	while os.clock() - t0 < dur do
+		local a = 3 * (1 - (os.clock() - t0) / dur)
+		cam.CFrame = base * CFrame.Angles((math.random() - 0.5) * a / 20, (math.random() - 0.5) * a / 20, 0)
+		RunService.RenderStepped:Wait()
+	end
+	cam.CFrame = base
+end
+
+local function showBlockMessage()
+	local msg = Instance.new("TextLabel")
+	msg.Size = UDim2.fromOffset(340, 46)
+	msg.Position = UDim2.new(0.5, -170, 0.3, 0)
+	msg.BackgroundColor3 = Color3.fromRGB(40, 40, 46)
+	msg.Text = " You need to deactivate Autofarm "
+	msg.TextColor3 = Color3.fromRGB(235, 235, 240)
+	msg.Font = Enum.Font.FredokaOne
+	msg.TextSize = 16
+	msg.Parent = gui
+	corner(msg, 12)
+	stroke(msg, ACCENT, 1.5, 0.4)
+	task.delay(1.6, function()
+		msg:Destroy()
+	end)
+end
+
+local noclipPill, setNoclipOn = makeToggle(scroll, "Noclip (walk through walls)", 6, function(on)
+	if not on and (state.autofarm or state.coinfarm) then
+		-- An autofarm is active and needs noclip: block turning it off
+		shakeScreen()
+		showBlockMessage()
+		setNoclipOn(true)
+		state.noclip = true
+		return
+	end
+	state.noclip = on
+end)
+
+makeToggle(scroll, "Fly (WASD + Space/Shift)", 7, function(on)
+	state.fly = on
+	local hum = getHumanoid()
+	if hum then hum.PlatformStand = on end
+end)
+
+--// VISUALS TAB
+local visualsFrame = makeTab("Visuals", 3)
+
+local visScroll = Instance.new("ScrollingFrame")
+visScroll.Size = UDim2.fromScale(1, 1)
+visScroll.BackgroundTransparency = 1
+visScroll.BorderSizePixel = 0
+visScroll.ScrollBarThickness = 4
+visScroll.CanvasSize = UDim2.new()
+visScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+visScroll.Parent = visualsFrame
+
+local visLayout = Instance.new("UIListLayout")
+visLayout.Padding = UDim.new(0, 8)
+visLayout.SortOrder = Enum.SortOrder.LayoutOrder
+visLayout.Parent = visScroll
+
+local visPad = Instance.new("UIPadding")
+visPad.PaddingRight = UDim.new(0, 8)
+visPad.Parent = visScroll
+
+-- ESP type selector (Highlight / Box / Name)
+local typeCard = makeCard(visScroll, 0, 46)
+local typeLabel = Instance.new("TextLabel")
+typeLabel.Size = UDim2.new(1, -218, 1, 0)
+typeLabel.Position = UDim2.new(0, 14, 0, 0)
+typeLabel.BackgroundTransparency = 1
+typeLabel.Text = "ESP Type"
+typeLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+typeLabel.TextXAlignment = Enum.TextXAlignment.Left
+typeLabel.Font = Enum.Font.FredokaOne
+typeLabel.TextSize = 16
+typeLabel.Parent = typeCard
+
+local typeRow = Instance.new("Frame")
+typeRow.Size = UDim2.fromOffset(198, 28)
+typeRow.Position = UDim2.new(1, -14, 0.5, 0)
+typeRow.AnchorPoint = Vector2.new(1, 0.5)
+typeRow.BackgroundTransparency = 1
+typeRow.Parent = typeCard
+
+local typeLayout = Instance.new("UIListLayout")
+typeLayout.FillDirection = Enum.FillDirection.Horizontal
+typeLayout.Padding = UDim.new(0, 6)
+typeLayout.SortOrder = Enum.SortOrder.LayoutOrder
+typeLayout.Parent = typeRow
+
+local espTypeButtons = {}
+local function refreshTypeButtons()
+	for name, btn in espTypeButtons do
+		local selected = (state.espType == name)
+		btn.BackgroundColor3 = selected and ACCENT or Color3.fromRGB(24, 24, 28)
+		btn.TextColor3 = selected and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(190, 190, 200)
+	end
+end
+
+for i, name in {"Highlight", "Box", "Name"} do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.fromOffset(62, 28)
+	b.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+	b.Text = name
+	b.TextColor3 = Color3.fromRGB(190, 190, 200)
+	b.Font = Enum.Font.FredokaOne
+	b.TextSize = 11
+	b.AutoButtonColor = false
+	b.LayoutOrder = i
+	b.Parent = typeRow
+	corner(b, 8)
+	espTypeButtons[name] = b
+	b.MouseButton1Click:Connect(function()
+		playSound()
+		state.espType = name
+		refreshTypeButtons()
+		-- Re-apply ESP with the new type if it's currently on
+		if state.esp then
+			clearESP()
+			for _, plr in Players:GetPlayers() do
+				applyESP(plr)
+			end
+		end
+	end)
+end
+refreshTypeButtons()
+
+-- ESP (moved from Player tab)
+makeToggle(visScroll, "ESP (see players)", 1, function(on)
+	state.esp = on
+	if on then
+		for _, plr in Players:GetPlayers() do
+			applyESP(plr)
+		end
+	else
+		clearESP()
+	end
+end)
+
+-- FOV
+makeInput(visScroll, "Camera FOV", 2, 70, function(value)
+	local cam = workspace.CurrentCamera
+	if cam then cam.FieldOfView = math.clamp(value, 1, 120) end
+end)
+
+-- Fullbright
+local lighting = game:GetService("Lighting")
+local savedLighting = {
+	Brightness = lighting.Brightness,
+	Ambient = lighting.Ambient,
+	OutdoorAmbient = lighting.OutdoorAmbient,
+	GlobalShadows = lighting.GlobalShadows,
+	ClockTime = lighting.ClockTime,
+}
+makeToggle(visScroll, "Full Bright (no shadows)", 3, function(on)
+	if on then
+		lighting.Brightness = 2
+		lighting.Ambient = Color3.fromRGB(200, 200, 200)
+		lighting.OutdoorAmbient = Color3.fromRGB(200, 200, 200)
+		lighting.GlobalShadows = false
+		lighting.ClockTime = 14
+	else
+		lighting.Brightness = savedLighting.Brightness
+		lighting.Ambient = savedLighting.Ambient
+		lighting.OutdoorAmbient = savedLighting.OutdoorAmbient
+		lighting.GlobalShadows = savedLighting.GlobalShadows
+		lighting.ClockTime = savedLighting.ClockTime
+	end
+end)
+
+-- No fog
+local savedFog = { fogEnd = lighting.FogEnd, fogStart = lighting.FogStart }
+makeToggle(visScroll, "No Fog", 4, function(on)
+	if on then
+		lighting.FogEnd = 100000
+		lighting.FogStart = 100000
+	else
+		lighting.FogEnd = savedFog.fogEnd
+		lighting.FogStart = savedFog.fogStart
+	end
+end)
+
+--// AIMLOCK TAB
+local aimbotFrame = makeTab("Aimlock", 4)
+
+local aimScroll = Instance.new("ScrollingFrame")
+aimScroll.Size = UDim2.fromScale(1, 1)
+aimScroll.BackgroundTransparency = 1
+aimScroll.BorderSizePixel = 0
+aimScroll.ScrollBarThickness = 4
+aimScroll.CanvasSize = UDim2.new()
+aimScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+aimScroll.Parent = aimbotFrame
+
+local aimLayout = Instance.new("UIListLayout")
+aimLayout.Padding = UDim.new(0, 8)
+aimLayout.SortOrder = Enum.SortOrder.LayoutOrder
+aimLayout.Parent = aimScroll
+
+local aimPad = Instance.new("UIPadding")
+aimPad.PaddingRight = UDim.new(0, 8)
+aimPad.Parent = aimScroll
+
+makeToggle(aimScroll, "Aimlock (lock on nearest player)", 1, function(on)
+	state.aimbot = on
+end)
+
+-- Aimbot keybind (default: Right Click, hold to aim)
+local waitingAimKey = false
+
+local aimKeyCard = makeCard(aimScroll, 2, 46)
+local aimKeyLabel = Instance.new("TextLabel")
+aimKeyLabel.Size = UDim2.new(1, -140, 1, 0)
+aimKeyLabel.Position = UDim2.new(0, 14, 0, 0)
+aimKeyLabel.BackgroundTransparency = 1
+aimKeyLabel.Text = "Aimlock Key (hold)"
+aimKeyLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+aimKeyLabel.TextXAlignment = Enum.TextXAlignment.Left
+aimKeyLabel.Font = Enum.Font.FredokaOne
+aimKeyLabel.TextSize = 16
+aimKeyLabel.Parent = aimKeyCard
+
+local aimKeyBtn = Instance.new("TextButton")
+aimKeyBtn.Size = UDim2.fromOffset(110, 28)
+aimKeyBtn.Position = UDim2.new(1, -14, 0.5, -14)
+aimKeyBtn.AnchorPoint = Vector2.new(1, 0)
+aimKeyBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+aimKeyBtn.Text = "Hold: " .. state.aimKey.Name
+aimKeyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+aimKeyBtn.Font = Enum.Font.FredokaOne
+aimKeyBtn.TextSize = 14
+aimKeyBtn.AutoButtonColor = false
+aimKeyBtn.Parent = aimKeyCard
+corner(aimKeyBtn, 8)
+stroke(aimKeyBtn, ACCENT, 1, 0.7)
+
+aimKeyBtn.MouseButton1Click:Connect(function()
+	waitingAimKey = true
+	state.aimHeld = false
+	aimKeyBtn.Text = "Press any key..."
+end)
+
+local aimInfo = makeCard(aimScroll, 3, 70)
+local aimInfoLabel = Instance.new("TextLabel")
+aimInfoLabel.Size = UDim2.new(1, -28, 1, -12)
+aimInfoLabel.Position = UDim2.new(0, 14, 0, 6)
+aimInfoLabel.BackgroundTransparency = 1
+aimInfoLabel.Text = "Aimlock locks your camera onto the nearest player while you hold the key. Works best with a tool equipped."
+aimInfoLabel.TextColor3 = Color3.fromRGB(210, 190, 195)
+aimInfoLabel.Font = Enum.Font.FredokaOne
+aimInfoLabel.TextSize = 13
+aimInfoLabel.TextWrapped = true
+aimInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+aimInfoLabel.Parent = aimInfo
+
+local resetCard = makeCard(scroll, 9, 46)
+local resetBtn = Instance.new("TextButton")
+resetBtn.Size = UDim2.new(1, 0, 1, 0)
+resetBtn.BackgroundColor3 = Color3.fromRGB(90, 90, 100)
+resetBtn.Text = "Reset Stats"
+resetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetBtn.Font = Enum.Font.FredokaOne
+resetBtn.TextSize = 16
+resetBtn.Parent = resetCard
+corner(resetBtn, 12)
+resetBtn.MouseButton1Click:Connect(function()
+	playSound()
+	-- Click flash animation
+	TweenService:Create(resetBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = ACCENT }):Play()
+	task.delay(0.15, function()
+		TweenService:Create(resetBtn, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = ACCENT_DARK }):Play()
+	end)
+	local hum = getHumanoid()
+	if hum then
+		hum.WalkSpeed = state.defaultSpeed
+		hum.UseJumpPower = true
+		hum.JumpPower = state.defaultJump
+	end
+end)
+
+--// AUTOFARM TAB
+local autofarmFrame = makeTab("Autofarm", 5)
+
+local farmScroll = Instance.new("ScrollingFrame")
+farmScroll.Size = UDim2.fromScale(1, 1)
+farmScroll.BackgroundTransparency = 1
+farmScroll.BorderSizePixel = 0
+farmScroll.ScrollBarThickness = 4
+farmScroll.CanvasSize = UDim2.new()
+farmScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+farmScroll.Parent = autofarmFrame
+
+local farmLayout = Instance.new("UIListLayout")
+farmLayout.Padding = UDim.new(0, 8)
+farmLayout.SortOrder = Enum.SortOrder.LayoutOrder
+farmLayout.Parent = farmScroll
+
+local farmPad = Instance.new("UIPadding")
+farmPad.PaddingRight = UDim.new(0, 8)
+farmPad.Parent = farmScroll
+
+local farmStatusCard = makeCard(farmScroll, 3, 46)
+local farmStatusLabel = Instance.new("TextLabel")
+farmStatusLabel.Size = UDim2.new(1, -28, 1, 0)
+farmStatusLabel.Position = UDim2.new(0, 14, 0, 0)
+farmStatusLabel.BackgroundTransparency = 1
+farmStatusLabel.Text = "Status: Idle"
+farmStatusLabel.TextColor3 = Color3.fromRGB(190, 190, 200)
+farmStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+farmStatusLabel.Font = Enum.Font.FredokaOne
+farmStatusLabel.TextSize = 14
+farmStatusLabel.Parent = farmStatusCard
+
+makeToggle(farmScroll, "Autofarm Candy (auto teleport)", 1, function(on)
+	state.autofarm = on
+	if on then
+		-- Autofarm needs noclip to glide through everything: force it on
+		state.noclip = true
+		setNoclipOn(true)
+	end
+	if not on then
+		farmStatusLabel.Text = "Status: Idle"
+	end
+end)
+
+makeToggle(farmScroll, "Autofarm Coins (CoinContainer)", 2, function(on)
+	state.coinfarm = on
+	if on then
+		-- Autofarm needs noclip to glide through everything: force it on
+		state.noclip = true
+		setNoclipOn(true)
+	end
+	if not on then
+		farmStatusLabel.Text = "Status: Idle"
+	end
+end)
+
+local antiAFKConnection = nil
+makeToggle(farmScroll, "Anti-AFK (auto idle bypass)", 3, function(on)
+	state.antiAFK = on
+	if on then
+		local VirtualUser = game:GetService("VirtualUser")
+		antiAFKConnection = LocalPlayer.Idled:Connect(function()
+			VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+			task.wait(1)
+			VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+		end)
+	else
+		if antiAFKConnection then
+			antiAFKConnection:Disconnect()
+			antiAFKConnection = nil
+		end
+	end
+end)
+
+local farmInfo = makeCard(farmScroll, 2, 84)
+local farmInfoLabel = Instance.new("TextLabel")
+farmInfoLabel.Size = UDim2.new(1, -28, 1, -12)
+farmInfoLabel.Position = UDim2.new(0, 14, 0, 6)
+farmInfoLabel.BackgroundTransparency = 1
+farmInfoLabel.Text = "Autofarm Candy teleports you to every candy on the map. Autofarm Coins teleports you through every coin inside the CoinContainer. Anti-AFK simulates activity so you never get kicked for being idle."
+farmInfoLabel.TextColor3 = Color3.fromRGB(210, 190, 195)
+farmInfoLabel.Font = Enum.Font.FredokaOne
+farmInfoLabel.TextSize = 13
+farmInfoLabel.TextWrapped = true
+farmInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+farmInfoLabel.Parent = farmInfo
+
+
+--// FUN TAB
+local funFrame = makeTab("Fun", 6)
+
+local funScroll = Instance.new("ScrollingFrame")
+funScroll.Size = UDim2.fromScale(1, 1)
+funScroll.BackgroundTransparency = 1
+funScroll.BorderSizePixel = 0
+funScroll.ScrollBarThickness = 4
+funScroll.CanvasSize = UDim2.new()
+funScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+funScroll.Parent = funFrame
+
+local funLayout = Instance.new("UIListLayout")
+funLayout.Padding = UDim.new(0, 8)
+funLayout.SortOrder = Enum.SortOrder.LayoutOrder
+funLayout.Parent = funScroll
+
+local funPad = Instance.new("UIPadding")
+funPad.PaddingRight = UDim.new(0, 8)
+funPad.Parent = funScroll
+
+makeToggle(funScroll, "Sit (force sit)", 1, function(on)
+	state.sit = on
+end)
+
+makeToggle(funScroll, "Spin (dizzy mode)", 2, function(on)
+	state.spin = on
+end)
+
+-- Ragdoll flop button
+local ragdollCard = makeCard(funScroll, 3, 46)
+local ragdollBtn = Instance.new("TextButton")
+ragdollBtn.Size = UDim2.new(1, 0, 1, 0)
+ragdollBtn.BackgroundColor3 = Color3.fromRGB(90, 90, 100)
+ragdollBtn.Text = "Ragdoll Flop"
+ragdollBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ragdollBtn.Font = Enum.Font.FredokaOne
+ragdollBtn.TextSize = 16
+ragdollBtn.Parent = ragdollCard
+corner(ragdollBtn, 12)
+
+local ragdolling = false
+ragdollBtn.MouseButton1Click:Connect(function()
+	if ragdolling then return end
+	local hum = getHumanoid()
+	if not hum then return end
+	ragdolling = true
+	playSound()
+	-- Click flash animation
+	TweenService:Create(ragdollBtn, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = ACCENT }):Play()
+	task.delay(0.15, function()
+		TweenService:Create(ragdollBtn, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = ACCENT_DARK }):Play()
+	end)
+	-- Flop the character for 2 seconds
+	hum:ChangeState(Enum.HumanoidStateType.Ragdoll)
+	task.delay(2, function()
+		if hum.Parent then
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+		ragdolling = false
+	end)
+end)
+
+local funInfo = makeCard(funScroll, 4, 70)
+local funInfoLabel = Instance.new("TextLabel")
+funInfoLabel.Size = UDim2.new(1, -28, 1, -12)
+funInfoLabel.Position = UDim2.new(0, 14, 0, 6)
+funInfoLabel.BackgroundTransparency = 1
+funInfoLabel.Text = "Silly character effects. Sit forces your character to sit, Spin makes you spin in place, and Ragdoll Flop makes your character flop on the ground for 2 seconds."
+funInfoLabel.TextColor3 = Color3.fromRGB(210, 190, 195)
+funInfoLabel.Font = Enum.Font.FredokaOne
+funInfoLabel.TextSize = 13
+funInfoLabel.TextWrapped = true
+funInfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+funInfoLabel.Parent = funInfo
+
+--// SETTINGS TAB
+local settingsFrame = makeTab("Settings", 7)
+
+local setScroll = Instance.new("ScrollingFrame")
+setScroll.Size = UDim2.fromScale(1, 1)
+setScroll.BackgroundTransparency = 1
+setScroll.BorderSizePixel = 0
+setScroll.ScrollBarThickness = 4
+setScroll.CanvasSize = UDim2.new()
+setScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+setScroll.Parent = settingsFrame
+
+local setLayout = Instance.new("UIListLayout")
+setLayout.Padding = UDim.new(0, 8)
+setLayout.SortOrder = Enum.SortOrder.LayoutOrder
+setLayout.Parent = setScroll
+
+local setPad = Instance.new("UIPadding")
+setPad.PaddingRight = UDim.new(0, 8)
+setPad.Parent = setScroll
+
+-- UI sounds toggle (on by default)
+makeToggle(setScroll, "UI Sounds", 1, function(on)
+	soundEnabled = on
+end, true)
+
+-- Open keybind
+local openKey = Enum.KeyCode.Minus
+local waitingKeybind = false
+
+local keyCard = makeCard(setScroll, 2, 46)
+local keyLabel = Instance.new("TextLabel")
+keyLabel.Size = UDim2.new(1, -140, 1, 0)
+keyLabel.Position = UDim2.new(0, 14, 0, 0)
+keyLabel.BackgroundTransparency = 1
+keyLabel.Text = "Open Keybind"
+keyLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+keyLabel.TextXAlignment = Enum.TextXAlignment.Left
+keyLabel.Font = Enum.Font.FredokaOne
+keyLabel.TextSize = 16
+keyLabel.Parent = keyCard
+
+local keybindBtn = Instance.new("TextButton")
+keybindBtn.Size = UDim2.fromOffset(110, 28)
+keybindBtn.Position = UDim2.new(1, -14, 0.5, -14)
+keybindBtn.AnchorPoint = Vector2.new(1, 0)
+keybindBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+keybindBtn.Text = "Open Key: Minus"
+keybindBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+keybindBtn.Font = Enum.Font.FredokaOne
+keybindBtn.TextSize = 14
+keybindBtn.AutoButtonColor = false
+keybindBtn.Parent = keyCard
+corner(keybindBtn, 8)
+stroke(keybindBtn, ACCENT, 1, 0.7)
+
+keybindBtn.MouseButton1Click:Connect(function()
+	waitingKeybind = true
+	keybindBtn.Text = "Press any key..."
+end)
+
+-- Theme colors
+local themeCard = makeCard(setScroll, 3, 70)
+local themeLabel = Instance.new("TextLabel")
+themeLabel.Size = UDim2.new(1, -28, 0, 20)
+themeLabel.Position = UDim2.new(0, 14, 0, 8)
+themeLabel.BackgroundTransparency = 1
+themeLabel.Text = "Theme Color"
+themeLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+themeLabel.TextXAlignment = Enum.TextXAlignment.Left
+themeLabel.Font = Enum.Font.FredokaOne
+themeLabel.TextSize = 16
+themeLabel.Parent = themeCard
+
+local function setTheme(color)
+	local old = ACCENT
+	ACCENT = color
+	-- Update every accent-colored stroke and label to the new color
+	for _, d in gui:GetDescendants() do
+		if d:IsA("UIStroke") and d.Color == old then
+			d.Color = color
+		elseif d:IsA("TextLabel") and d.TextColor3 == old then
+			d.TextColor3 = color
+		elseif d:IsA("ScrollingFrame") and d.ScrollBarImageColor3 == old then
+			d.ScrollBarImageColor3 = color
+		end
+		if d:IsA("GuiObject") and d.Name ~= "Swatch" and d.BackgroundColor3 == old then
+			d.BackgroundColor3 = color
+		end
+	end
+end
+
+local themes = {
+	{name = "Gray", color = Color3.fromRGB(140, 140, 150)},
+	{name = "Red", color = Color3.fromRGB(227, 66, 66)},
+	{name = "Blue", color = Color3.fromRGB(66, 118, 227)},
+	{name = "Green", color = Color3.fromRGB(80, 200, 120)},
+	{name = "Purple", color = Color3.fromRGB(160, 100, 230)},
+}
+
+local themeRow = Instance.new("Frame")
+themeRow.Size = UDim2.new(1, -28, 0, 26)
+themeRow.Position = UDim2.new(0, 14, 0, 36)
+themeRow.BackgroundTransparency = 1
+themeRow.Parent = themeCard
+
+local themeLayout = Instance.new("UIListLayout")
+themeLayout.FillDirection = Enum.FillDirection.Horizontal
+themeLayout.Padding = UDim.new(0, 10)
+themeLayout.SortOrder = Enum.SortOrder.LayoutOrder
+themeLayout.Parent = themeRow
+
+for i, t in themes do
+	local swatch = Instance.new("TextButton")
+	swatch.Size = UDim2.fromOffset(26, 26)
+	swatch.BackgroundColor3 = t.color
+	swatch.Text = ""
+	swatch.Name = "Swatch"
+	swatch.AutoButtonColor = false
+	swatch.LayoutOrder = i
+	swatch.Parent = themeRow
+	corner(swatch, 999)
+	stroke(swatch, Color3.fromRGB(255, 255, 255), 1, 0.6)
+	swatch.MouseButton1Click:Connect(function()
+		playSound()
+		setTheme(t.color)
+	end)
+end
+
+-- Slim, theme-colored scrollbars
+for _, d in gui:GetDescendants() do
+	if d:IsA("ScrollingFrame") then
+		d.ScrollBarThickness = 3
+		d.ScrollBarImageColor3 = ACCENT
+		d.ScrollBarImageTransparency = 0.3
+	end
+end
+
+selectTab("Welcome")
+
+--// Animated open / close
+local panelOpen = false
+local animating = false
+
+-- Set by the mobile UI block below (nil on PC)
+local mobileToggleBtn = nil
+
+local function fadeMobileToggle(visible)
+	if not mobileToggleBtn then return end
+	local mbg = mobileToggleBtn:FindFirstChild("Bg")
+	if visible then
+		mobileToggleBtn.Visible = true
+		TweenService:Create(mobileToggleBtn, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			TextTransparency = 0,
+		}):Play()
+		if mbg then
+			TweenService:Create(mbg, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+		end
+	else
+		TweenService:Create(mobileToggleBtn, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			TextTransparency = 1,
+		}):Play()
+		if mbg then
+			TweenService:Create(mbg, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 }):Play()
+		end
+		task.delay(0.3, function()
+			if not panelOpen then mobileToggleBtn.Visible = false end
+		end)
+	end
+end
+
+local function togglePanel()
+	if animating then return end
+	animating = true
+	playSound()
+	if panelOpen then
+		panelOpen = false
+		fadeMobileToggle(true)
+		-- Fade out + shrink
+		TweenService:Create(uiScale, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = targetScale * 0.9 }):Play()
+		local t = TweenService:Create(root, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 })
+		t:Play()
+		t.Completed:Connect(function()
+			root.Visible = false
+			animating = false
+		end)
+	else
+		panelOpen = true
+		fadeMobileToggle(false)
+		root.Visible = true
+		uiScale.Scale = targetScale * 0.9
+		-- Fade in + pop open
+		local t = TweenService:Create(root, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 })
+		t:Play()
+		TweenService:Create(uiScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+		t.Completed:Connect(function()
+			animating = false
+		end)
+	end
+end
+
+--// FEATURES
+-- ESP
+function applyESP(plr)
+	if plr == LocalPlayer then return end
+	local char = plr.Character
+	if not char or char:FindFirstChild("BanskuxxESP") then return end
+
+	if state.espType == "Highlight" then
+		local h = Instance.new("Highlight")
+		h.Name = "BanskuxxESP"
+		h.FillColor = ACCENT
+		h.FillTransparency = 0.55
+		h.OutlineColor = Color3.fromRGB(255, 255, 255)
+		h.Parent = char
+
+	elseif state.espType == "Box" then
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "BanskuxxESP"
+			bb.Size = UDim2.fromScale(4, 6)
+			bb.AlwaysOnTop = true
+			bb.Adornee = hrp
+			bb.Parent = char
+
+			local box = Instance.new("Frame")
+			box.Size = UDim2.fromScale(1, 1)
+			box.BackgroundTransparency = 1
+			box.Parent = bb
+
+			local st = Instance.new("UIStroke")
+			st.Color = ACCENT
+			st.Thickness = 2
+			st.Parent = box
+		end
+
+	elseif state.espType == "Name" then
+		local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+		if head then
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "BanskuxxESP"
+			bb.Size = UDim2.new(0, 200, 0, 50)
+			bb.StudsOffset = Vector3.new(0, 2.5, 0)
+			bb.AlwaysOnTop = true
+			bb.Adornee = head
+			bb.Parent = char
+
+			local nameLabel = Instance.new("TextLabel")
+			nameLabel.Size = UDim2.fromScale(1, 1)
+			nameLabel.BackgroundTransparency = 1
+			nameLabel.Text = plr.DisplayName
+			nameLabel.TextColor3 = ACCENT
+			nameLabel.TextStrokeTransparency = 0.4
+			nameLabel.Font = Enum.Font.FredokaOne
+			nameLabel.TextSize = 18
+			nameLabel.Parent = bb
+		end
+	end
+end
+
+function clearESP()
+	for _, plr in Players:GetPlayers() do
+		local char = plr.Character
+		if char then
+			local h = char:FindFirstChild("BanskuxxESP")
+			if h then h:Destroy() end
+		end
+	end
+end
+
+Players.PlayerAdded:Connect(function(plr)
+	plr.CharacterAdded:Connect(function()
+		if state.esp then applyESP(plr) end
+	end)
+end)
+
+-- Track default stats
+LocalPlayer.CharacterAdded:Connect(function(char)
+	task.spawn(function()
+		local hum = char:WaitForChild("Humanoid", 5)
+		if hum then
+			state.defaultSpeed = hum.WalkSpeed
+			state.defaultJump = hum.JumpPower
+		end
+	end)
+end)
+
+-- Bhop + Noclip loop
+RunService.Heartbeat:Connect(function()
+	local char = LocalPlayer.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+
+	if state.bhop and hum.FloorMaterial ~= Enum.Material.Air then
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+
+	-- B Hop 2: speed boost while airborne, normal when grounded
+	if state.bhop2 then
+		if hum.FloorMaterial == Enum.Material.Air then
+			if hum.WalkSpeed ~= 50 then hum.WalkSpeed = 50 end
+		elseif hum.WalkSpeed == 50 then
+			hum.WalkSpeed = state.defaultSpeed
+		end
+	end
+
+	if state.noclip then
+		for _, p in char:GetDescendants() do
+			if p:IsA("BasePart") and p.CanCollide then
+				p.CanCollide = false
+			end
+		end
+	end
+end)
+
+-- Sit + Spin loop
+RunService.Heartbeat:Connect(function()
+	local char = LocalPlayer.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+
+	if state.sit and hum.FloorMaterial ~= Enum.Material.Air then
+		if not hum.Sit then hum.Sit = true end
+	end
+
+	if state.spin then
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(720 * 0.016), 0)
+		end
+	end
+end)
+
+-- Infinite jump
+UserInputService.JumpRequest:Connect(function()
+	if state.infJump then
+		local hum = getHumanoid()
+		if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end)
+
+-- Fly (works on PC and mobile: MoveDirection follows WASD and the mobile thumbstick,
+-- Space / jump button goes up, LeftShift goes down)
+local FLY_SPEED = 60
+RunService.RenderStepped:Connect(function()
+	if not state.fly then return end
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return end
+
+	local move = hum.MoveDirection * FLY_SPEED
+	if UserInputService:IsKeyDown(Enum.KeyCode.Space) or hum.Jump then
+		move += Vector3.new(0, FLY_SPEED, 0)
+	elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+		move -= Vector3.new(0, FLY_SPEED, 0)
+	end
+	hrp.AssemblyLinearVelocity = move
+end)
+
+-- Autofarm: teleport to every candy on the map, one after another
+task.spawn(function()
+	while true do
+		if state.autofarm then
+			local char = LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				-- Find the nearest candy on the map (any part with "candy" in its name)
+				local nearest, nearestDist = nil, math.huge
+				for _, d in workspace:GetDescendants() do
+					if d:IsA("BasePart") and string.find(string.lower(d.Name), "candy", 1, true) then
+						local dist = (d.Position - hrp.Position).Magnitude
+						if dist < nearestDist then
+							nearest, nearestDist = d, dist
+					end
+					end
+				end
+				if nearest then
+					farmStatusLabel.Text = "Status: Teleporting to candy..."
+					-- Teleport right on top of the candy
+					hrp.CFrame = CFrame.new(nearest.Position + Vector3.new(0, 3, 0))
+					-- Give the candy a moment to be collected before moving on
+					task.wait(0.5)
+				else
+					farmStatusLabel.Text = "Status: No candy found, searching..."
+					task.wait(0.5)
+				end
+			else
+				task.wait(0.5)
+			end
+		else
+			task.wait(0.25)
+		end
+	end
+end)
+
+-- Autofarm Coins: smoothly glide to the nearest coin, collect it,
+-- wait 0.2 seconds, then glide to the next one. Coins that don't disappear
+-- after collection are skipped briefly so the farm never gets stuck.
+task.spawn(function()
+	-- Coins to temporarily ignore (coin -> ignore-until time)
+	local ignored = {}
+	while true do
+		if state.coinfarm then
+			local char = LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				-- Find the nearest coin: CoinContainer first, then any part with "coin" in its name
+				local nearest, nearestDist = nil, math.huge
+				local container = workspace:FindFirstChild("CoinContainer")
+				if container then
+					for _, coin in container:GetChildren() do
+					if coin:IsA("BasePart") and (ignored[coin] or 0) < os.clock() then
+						local dist = (coin.Position - hrp.Position).Magnitude
+						if dist < nearestDist then
+							nearest, nearestDist = coin, dist
+						end
+					end
+				end
+				end
+				if not nearest then
+					for _, d in workspace:GetDescendants() do
+						if d:IsA("BasePart") and string.find(string.lower(d.Name), "coin", 1, true) and (ignored[d] or 0) < os.clock() then
+						local dist = (d.Position - hrp.Position).Magnitude
+							if dist < nearestDist then
+							nearest, nearestDist = d, dist
+						end
+					end
+					end
+				end
+				if nearest then
+					farmStatusLabel.Text = "Status: Gliding to coin..."
+					-- Float while gliding: anchor the root part so gravity
+					-- can't pull us off the map when there's no floor below
+					hrp.Anchored = true
+					-- Glide smoothly toward the coin, frame by frame
+					while state.coinfarm and nearest.Parent do
+						local c = LocalPlayer.Character
+						local h = c and c:FindFirstChild("HumanoidRootPart")
+						if not h then break end
+						local delta = nearest.Position - h.Position
+						local dist = delta.Magnitude
+						if dist < 3 then
+							-- Arrived: sit on the coin so it gets collected
+							h.CFrame = CFrame.new(nearest.Position + Vector3.new(0, 1, 0))
+							break
+						end
+						-- Move toward the coin at a smooth walking-like speed
+						local speed = 24
+						local dt = RunService.Heartbeat:Wait()
+						local step = math.min(dist, speed * dt)
+						h.CFrame = h.CFrame + delta.Unit * step
+					end
+					-- Stop floating: give control back to normal physics
+					if hrp and hrp.Parent then
+						hrp.Anchored = false
+					end
+					-- Give the coin 0.2 seconds to be collected
+					task.wait(0.2)
+					if nearest.Parent then
+						-- Coin didn't disappear: ignore it for 3 seconds so we move on
+					ignored[nearest] = os.clock() + 3
+					farmStatusLabel.Text = "Status: Moving to next coin..."
+					end
+				else
+					farmStatusLabel.Text = "Status: No coins found, searching..."
+					task.wait(0.1)
+				end
+			else
+				task.wait(0.25)
+			end
+		else
+			task.wait(0.25)
+		end
+	end
+end)
+
+-- Aimbot: lock camera onto nearest player
+local function getNearestTarget()
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return nil end
+	local nearest, nearestDist = nil, math.huge
+	for _, plr in Players:GetPlayers() do
+		if plr ~= LocalPlayer then
+			local tChar = plr.Character
+			local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart")
+			local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
+			if tHrp and tHum and tHum.Health > 0 then
+				local dist = (tHrp.Position - hrp.Position).Magnitude
+				if dist < nearestDist then
+				nearest, nearestDist = tHrp, dist
+				end
+			end
+		end
+	end
+	return nearest
+end
+
+-- Aimlock: while the aim key is held, lock the camera onto the nearest player
+-- On mobile there is no keybind: simply turning the toggle on keeps the aimlock active
+local isMobileDevice = UserInputService.TouchEnabled
+	and not UserInputService.KeyboardEnabled
+	and not UserInputService.MouseEnabled
+
+if isMobileDevice then
+	-- Hide the keybind card on mobile (no keys to press)
+	aimKeyCard.Visible = false
+end
+
+RunService.RenderStepped:Connect(function()
+	local aimActive = state.aimbot and (isMobileDevice or state.aimHeld)
+	if not aimActive then return end
+	local target = getNearestTarget()
+	if target then
+		local cam = workspace.CurrentCamera
+		if cam then
+			cam.CFrame = CFrame.new(cam.CFrame.Position, target.Position)
+		end
+	end
+end)
+
+--// Activation notification (premium side toast)
+showNotification = function(text, iconText)
+	local prev = gui:FindFirstChild("Notification")
+	if prev then prev:Destroy() end
+	local notif = Instance.new("Frame")
+	notif.Name = "Notification"
+	notif.Size = UDim2.fromOffset(280, 44)
+	notif.Position = UDim2.new(1, 260, 0, isMobile and 72 or 24)
+	notif.AnchorPoint = Vector2.new(1, 0)
+	notif.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
+	notif.BackgroundTransparency = 0.05
+	notif.BorderSizePixel = 0
+	notif.Parent = gui
+	corner(notif, 10)
+	stroke(notif, Color3.fromRGB(70, 70, 78), 1, 0.5)
+
+	-- Accent side bar
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.fromOffset(4, 44)
+	bar.Position = UDim2.new(0, 0, 0, 0)
+	bar.BackgroundColor3 = ACCENT
+	bar.BorderSizePixel = 0
+	bar.Parent = notif
+	corner(bar, 10)
+
+	-- Icon circle
+	local iconBg = Instance.new("Frame")
+	iconBg.Size = UDim2.fromOffset(26, 26)
+	iconBg.Position = UDim2.new(0, 14, 0.5, -13)
+	iconBg.BackgroundColor3 = Color3.fromRGB(52, 52, 58)
+	iconBg.BorderSizePixel = 0
+	iconBg.Parent = notif
+	corner(iconBg, 999)
+	stroke(iconBg, ACCENT, 1, 0.4)
+
+	local icon = Instance.new("TextLabel")
+	icon.Size = UDim2.fromScale(1, 1)
+	icon.BackgroundTransparency = 1
+	icon.Text = iconText or "❤️"
+	icon.TextSize = 14
+	icon.Font = Enum.Font.FredokaOne
+	icon.Parent = iconBg
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -62, 1, 0)
+	label.Position = UDim2.new(0, 50, 0, 0)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = 14
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.Parent = notif
+
+	-- Slide in from the right, hold, slide back out
+	-- On mobile, keep toasts below the top toggle button
+	local notifY = isMobile and 72 or 24
+	local slideIn = TweenService:Create(notif, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(1, -20, 0, notifY) })
+	slideIn:Play()
+	task.delay(3, function()
+		local t = TweenService:Create(notif, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+			Position = UDim2.new(1, 260, 0, notifY),
+			BackgroundTransparency = 1,
+		})
+		t:Play()
+		t.Completed:Connect(function()
+			notif:Destroy()
+		end)
+	end)
+end
+
+showNotification("Panel activated ! ❤️")
+
+--// Open / Close
+closeBtn.MouseButton1Click:Connect(function()
+	togglePanel()
+end)
+
+-- Aimlock keybind: capture new key + track holding (works even when gameProcessed)
+UserInputService.InputBegan:Connect(function(input)
+	if waitingAimKey then
+		if input.KeyCode ~= Enum.KeyCode.Unknown then
+			state.aimKey = input.KeyCode
+		elseif input.UserInputType ~= Enum.UserInputType.Keyboard then
+			state.aimKey = input.UserInputType
+		else
+			return
+		end
+		waitingAimKey = false
+		aimKeyBtn.Text = "Hold: " .. state.aimKey.Name
+		playSound()
+		return
+	end
+	if input.KeyCode == state.aimKey or input.UserInputType == state.aimKey then
+		state.aimHeld = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == state.aimKey or input.UserInputType == state.aimKey then
+		state.aimHeld = false
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if waitingKeybind then
+		if input.KeyCode ~= Enum.KeyCode.Unknown then
+			openKey = input.KeyCode
+			waitingKeybind = false
+			keybindBtn.Text = "Open Key: " .. openKey.Name
+			playSound()
+		end
+		return
+	end
+	if input.KeyCode == openKey then
+		togglePanel()
+	end
+end)
+
+-- Desktop: drag the panel by its header
+if not isMobile then
+	local dragging2, dragStart2, startPos2 = false, nil, nil
+	header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging2 = true
+			dragStart2 = input.Position
+			startPos2 = main.Position
+		end
+	end)
+	header.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging2 = false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging2 and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local d = input.Position - dragStart2
+			main.Position = UDim2.new(
+				startPos2.X.Scale, startPos2.X.Offset + d.X / uiScale.Scale,
+				startPos2.Y.Scale, startPos2.Y.Offset + d.Y / uiScale.Scale
+			)
+		end
+	end)
+end
+
+-- Mobile toggle button (top of screen) — only for mobile devices, not PC
+if isMobile then
+	local mob = Instance.new("TextButton")
+	mob.Name = "MobileToggle"
+	mob.Size = UDim2.fromOffset(84, 84)
+	mob.Position = UDim2.new(0.5, 0, 0, 10)
+	mob.AnchorPoint = Vector2.new(0.5, 0)
+	mob.BackgroundTransparency = 1
+	mob.Text = ""
+	mob.AutoButtonColor = false
+	mob.Parent = gui
+	mobileToggleBtn = mob
+
+	-- Mobile button icon (image uploaded to Roblox)
+	local ICON_IMAGE = "rbxassetid://106044157496385"
+
+	-- CanvasGroup so the whole icon can fade in/out (named "Bg" for fadeMobileToggle)
+	local icon = Instance.new("CanvasGroup")
+	icon.Name = "Bg"
+	icon.Size = UDim2.fromScale(1, 1)
+	icon.Position = UDim2.fromScale(0.5, 0.5)
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.BackgroundTransparency = 1
+	icon.Parent = mob
+
+	local iconImage = Instance.new("ImageLabel")
+	iconImage.Name = "Image"
+	iconImage.Size = UDim2.fromScale(1, 1)
+	iconImage.BackgroundTransparency = 1
+	iconImage.Image = ICON_IMAGE
+	iconImage.ScaleType = Enum.ScaleType.Fit
+	iconImage.Parent = icon
+
+	local pop = Instance.new("UIScale")
+	pop.Name = "Pop"
+	pop.Parent = icon
+
+	mob.MouseButton1Click:Connect(function()
+		playSound()
+		-- Click pop animation
+		TweenService:Create(pop, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.85 }):Play()
+		task.delay(0.08, function()
+			TweenService:Create(pop, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end)
+		togglePanel()
+	end)
+
+	-- Mobile-only: drag the panel around by its header
+	local draggingPanel = false
+	local dragStart = nil
+	local startPos = nil
+
+	header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			draggingPanel = true
+			dragStart = input.Position
+			startPos = main.Position
+		end
+	end)
+	header.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			draggingPanel = false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if not draggingPanel then return end
+		if input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStart
+			main.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
